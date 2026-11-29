@@ -130,7 +130,7 @@ LoggerModule.forRootAsync({
 
 ### Mensagens
 
-Contrato completo e catálogo em [events](https://docs.merkaly.io/tecnico/nest/events). Mensagens de negócio normalizadas (`payment.received`, nunca `asaas.payment_received`): se o provedor muda, o consumidor não muda. O `type` é uma string do catálogo (pontos, minúsculas, validada no boot); o pacote não exporta enums de serviços nem de mensagens, só os tipos de `data` (`PaymentRef`, `SupplierOrderStatusChanged`, `IdentitySignupRequested`...).
+Contrato completo e catálogo em [events](https://docs.merkaly.io/tecnico/nest/events). Mensagens de negócio normalizadas (`payment.received`, nunca `asaas.payment_received`): se o provedor muda, o consumidor não muda. O `type` é uma string do catálogo (pontos, minúsculas, validada no boot); o pacote não exporta enums de serviços nem de mensagens, só os tipos de `data` (`PaymentRef`, `ProviderOrderStatusChanged`, `IdentitySignupRequested`...).
 
 | Classe | Publica | Exchange | Handler | Resposta |
 | --- | --- | --- | --- | --- |
