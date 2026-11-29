@@ -43,26 +43,26 @@ export interface IdentitySignupRequested {
   company: SignupCompany;
 }
 
-export type SupplierProvider = 'aliexpress';
+export type ProviderName = 'aliexpress'; // goods provider the merchant buys from
 
-export interface SupplierProductUpdated {
-  provider: SupplierProvider;
+export interface ProviderProductUpdated {
+  provider: ProviderName;
   externalProductId: string; // AliExpress item_id, string: ids exceed 2^53
   country?: string; // country_code, e.g. US
   event?: string; // update_event as sent, OUT_OF_STOCK (others undocumented)
   occurredAt?: string; // ISO, from event_time_stamps
 }
 
-export type SupplierOrderStatus =
+export type ProviderOrderStatus =
   'AWAITING_PAYMENT' | 'PAID' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
 
-export interface SupplierOrderStatusChanged {
-  provider: SupplierProvider;
+export interface ProviderOrderStatusChanged {
+  provider: ProviderName;
   sellerId: string; // AliExpress seller_id of the merchant account, the api resolves the organization
   externalOrderId: string; // DS order id, string: ids exceed 2^53
   reference: string | null; // our out_order_id, only if AliExpress sends it
   providerStatus: string; // orderStatus as sent, AliexpressOrderStatus
-  status?: SupplierOrderStatus; // coarse hint, omitted when ambiguous (OrderClosed)
+  status?: ProviderOrderStatus; // coarse hint, omitted when ambiguous (OrderClosed)
 }
 
 export interface MerkalyRawEvent {
@@ -73,7 +73,7 @@ export interface MerkalyRawEvent {
 
 export interface MerkalyEvent<T = unknown> {
   id: string; // idempotency key, `<source>:<provider id>` or a UUID
-  type: string; // payment.received, supplier.order.status_changed...
+  type: string; // payment.received, provider.order.status_changed...
   version: number; // contract version of `data` for this type
   producer: string; // short service name that published it (webhooks), its exchange is merkaly.<producer>
   source?: MerkalyEventSource;
