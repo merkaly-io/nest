@@ -39,7 +39,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 interface ServerSpec {
   url: string;
   service: string;
-  queue: string; // full name, merkaly.<service>-<work>
+  queue: string; // full name, merkaly.<owner>-<topic>
   transport: symbol;
   noAck: boolean;
   prefetchCount: number;
@@ -181,13 +181,13 @@ export class MerkalyQueueServer extends MerkalyServer {
   private readonly retryDelay: number;
 
   constructor(options: RabbitQueueOptions) {
-    const queue = queueName(options.service, options.queue);
+    const queue = queueName(options.from ?? options.service, options.queue); // named by the owner of the messages, not by who consumes
 
     super({
       url: options.url,
       service: options.service,
       queue,
-      transport: queueTransport(options.queue),
+      transport: queueTransport(options.queue, options.from),
       noAck: false, // EventsConsumer acks
       prefetchCount: options.prefetchCount ?? DEFAULT_PREFETCH,
       arguments: {
@@ -310,7 +310,7 @@ export class MerkalyInvokesServer extends MerkalyServer {
   }
 }
 
-// app.connectMicroservice(rabbitQueue({ url, service: 'api', queue: 'payments' }))
+// app.connectMicroservice(rabbitQueue({ url, service: 'api', queue: 'charges', from: 'payments' })) -> merkaly.payments-charges
 export const rabbitQueue = (options: RabbitQueueOptions): CustomStrategy => ({
   strategy: new MerkalyQueueServer(options),
 });

@@ -27,8 +27,9 @@ export interface RabbitModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'
 
 export interface RabbitQueueOptions {
   url: string;
-  service: string; // owner, the queue is merkaly.<service>-<queue>
-  queue: string; // work name (payments), same as in @HandleEvent / @HandleCommand
+  service: string; // who consumes (api): its exchange is the source unless `from` is set
+  queue: string; // topic (charges), same as in @HandleEvent / @HandleCommand
+  from?: string; // owner of the messages (payments): the queue is merkaly.<from>-<queue>, default the own service
   prefetchCount?: number; // default 10
   retries?: number; // transient failures before the .dlq, default 5
   retryDelay?: number; // ms in the .retry queue, default 30s
@@ -42,7 +43,7 @@ export interface RabbitInvokesOptions {
 }
 
 export interface InboxEntry {
-  queue: string; // merkaly.<service>-<work> that consumed it
+  queue: string; // merkaly.<owner>-<topic> that consumed it
   eventId: string; // MerkalyEvent.id
   type: string;
 }

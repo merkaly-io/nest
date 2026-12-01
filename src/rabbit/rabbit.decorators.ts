@@ -15,17 +15,18 @@ export interface MerkalyHandlerExtras {
 }
 
 // One transport id per queue: a server only sees the handlers of its own queue
-export const queueTransport = (work: string) => Symbol.for(`merkaly.queue:${work}`);
+export const queueTransport = (work: string, from?: string | null) =>
+  Symbol.for(`merkaly.queue:${from ?? ''}:${work}`);
 
 export const INVOKES_TRANSPORT = Symbol.for('merkaly.invokes');
 
 export interface HandleEventOptions {
-  queue: string; // work name of the own queue (payments -> merkaly.<service>-payments)
+  queue: string; // topic of the queue (charges -> merkaly.<owner>-charges), the owner is `from` or the own service
   from?: string; // another owner's exchange (payments -> merkaly.payments); omitted = own exchange
 }
 
 export interface HandleCommandOptions {
-  queue: string; // work name of the own queue, bound to the own exchange
+  queue: string; // topic of the queue (merkaly.<service>-<queue>), bound to the own exchange
 }
 
 type Types = string | readonly string[];
@@ -38,9 +39,9 @@ const readBindings = (fn: object): Record<string, string | null> =>
 // Stackable: every decorator adds its keys and source exchange to the same handler
 function bindQueue(decorator: string, types: Types, queue: string, from: string | null) {
   const list = ([] as string[]).concat(types).map(assertMessageType);
-  const transport = queueTransport(assertWorkName(queue));
-
   if (from !== null) assertServiceName(from);
+
+  const transport = queueTransport(assertWorkName(queue), from); // a queue belongs to one exchange
   if (!list.length) throw new Error(`@${decorator} needs at least one message type`);
 
   return (target: object, key: string | symbol, descriptor: PropertyDescriptor) => {
@@ -51,7 +52,7 @@ function bindQueue(decorator: string, types: Types, queue: string, from: string 
 
     if (previous.length && Reflect.getMetadata(TRANSPORT_METADATA, fn) !== transport) {
       throw new Error(
-        `${where}: one handler serves one queue, "${queue}" differs from the other decorator`,
+        `${where}: one handler serves one queue of one exchange, "${queue}" differs from the other decorator`,
       );
     }
 

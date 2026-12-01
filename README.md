@@ -74,7 +74,7 @@ export class AppModule {}
 
 `RabbitModule.forRootAsync({ imports, inject, useFactory })` aceita a config injetada. O `service` é validado no boot (`^[a-z][a-z0-9-]*$`).
 
-**Exchange e filas**: cada dono de domínio tem o seu exchange topic `merkaly.<serviço>` e publica nele os seus eventos (declarado no primeiro `emit`, nunca ao conectar); eventos entregues, comandos e invokes vão para o exchange do destino. Um gateway (webhooks) não tem exchange próprio: entrega cada mensagem de provedor no exchange do dono com `deliver`. Cada serviço declara as suas filas, uma por trabalho (`merkaly.api-payments`, `merkaly.signals-emails`), ligadas com chaves exatas (nunca `#`) a um ou mais exchanges. Um consumidor novo não toca no produtor, mas precisa existir antes: toda publicação usa `mandatory` e falha se nenhuma fila liga a chave. Modelo completo em [events](https://docs.merkaly.io/tecnico/nest/events).
+**Exchange e filas**: cada dono de domínio tem o seu exchange topic `merkaly.<serviço>` e publica nele os seus eventos (declarado no primeiro `emit`, nunca ao conectar); eventos entregues, comandos e invokes vão para o exchange do destino. Um gateway (webhooks) não tem exchange próprio: entrega cada mensagem de provedor no exchange do dono com `deliver`. Cada fila tem um tema e leva o nome do dono das mensagens, não de quem consome: `merkaly.<dono>-<tema>` (`merkaly.payments-charges`, `merkaly.auth-identity`, `merkaly.signals-emails`). Quem consome declara a fila, ligada com chaves exatas (nunca `#`) a um só exchange, o do dono. Um consumidor novo não toca no produtor, mas precisa existir antes: toda publicação usa `mandatory` e falha se nenhuma fila liga a chave. Modelo completo em [events](https://docs.merkaly.io/tecnico/nest/events).
 
 **Health check**: o pacote não registra controllers. O Swagger servido em `/` responde 200 e funciona como health check.
 
@@ -157,9 +157,10 @@ Consumidor:
 ```ts
 // main.ts: um servidor por fila, cada um com o seu transport id
 const rabbit = { url, service: 'api', logger: app.get(LoggerService) };
-app.connectMicroservice(rabbitQueue({ ...rabbit, queue: 'payments' })); // merkaly.api-payments (+ .retry, .dlq)
-app.connectMicroservice(rabbitQueue({ ...rabbit, queue: 'identity', retries: 5, retryDelay: 30_000 }));
-app.connectMicroservice(rabbitInvokes(rabbit)); // merkaly.api-invokes
+app.connectMicroservice(rabbitQueue({ ...rabbit, queue: 'charges', from: 'payments' })); // merkaly.payments-charges (+ .retry, .dlq)
+app.connectMicroservice(rabbitQueue({ ...rabbit, queue: 'identity', from: 'auth', retries: 5, retryDelay: 30_000 })); // merkaly.auth-identity
+app.connectMicroservice(rabbitQueue({ ...rabbit, queue: 'account' })); // sem from: merkaly.api-account
+app.connectMicroservice(rabbitInvokes(rabbit)); // merkaly.api-invokes, só se o serviço tem @HandleInvoke
 await app.startAllMicroservices();
 
 // módulo: `around` roda cada mensagem dentro do contexto do app (ex.: CLS com a organização)
@@ -173,14 +174,16 @@ RabbitModule.forConsumerAsync({
 });
 
 // handler (controller): chaves exatas; várias chaves e decoradores empilhados na mesma fila
-@HandleEvent(['payment.confirmed', 'payment.received'], { queue: 'payments', from: 'payments' })
+@HandleEvent(['payment.charge.paid', 'payment.charge.failed'], { queue: 'charges', from: 'payments' })
 payment(@Payload() event: MerkalyEvent<PaymentRef>, @Ctx() context: RmqContext) {
   return this.consumer.handle(event, context, (e) => this.payments.refresh(e.data.paymentId));
 }
 
-@HandleEvent('identity.signup.requested', { queue: 'identity', from: 'auth' }) // entregue por webhooks
-@HandleEvent('account.user.linked', { queue: 'identity' }) // sem from: exchange próprio; dois exchanges, uma fila
+@HandleEvent('identity.organization.created', { queue: 'identity', from: 'auth' }) // entregue por webhooks
 identity(@Payload() event: MerkalyEvent, @Ctx() context: RmqContext) { ... }
+
+@HandleEvent('account.user.linked', { queue: 'account' }) // sem from: exchange próprio, outra fila
+account(@Payload() event: MerkalyEvent, @Ctx() context: RmqContext) { ... }
 ```
 
 Os handlers ficam em controllers. A mesma chave duas vezes na mesma fila derruba o boot (o Nest rodaria os dois e haveria ack duplo). `EventsConsumer.handle` fecha a mensagem e loga uma linha (`ORIGIN` = serviço que publicou, ex. `webhooks`, `SCOPE` = organização, `KIND` = `EVENT`):
