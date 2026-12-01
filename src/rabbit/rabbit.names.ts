@@ -1,7 +1,7 @@
 // Names are built from plain strings by convention and checked at boot: no enums, no catalog in the package
 
 const SERVICE = /^[a-z][a-z0-9-]*$/; // api, webhooks, signals
-const WORK = /^[a-z][a-z0-9-]*$/; // payments, identity, emails
+const WORK = /^[a-z][a-z0-9-]*$/; // charges, identity, emails: the topic of the queue
 const MESSAGE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/; // payment.confirmed, email.send
 
 export const INVOKES_WORK = 'invokes'; // reserved: merkaly.<service>-invokes
@@ -38,6 +38,7 @@ export function assertMessageType(type: string): string {
 
 export const exchangeName = (service: string) => `merkaly.${assertServiceName(service)}`; // topic, durable
 
+// service = owner of the messages (the exchange the queue is bound to), never who consumes it
 export const queueName = (service: string, work: string) =>
   `merkaly.${assertServiceName(service)}-${assertWorkName(work)}`;
 
