@@ -1,6 +1,6 @@
 # @merkaly/nest
 
-Pacote compartilhado dos backends NestJS da Merkaly (api, webhooks, signals, payments). Faz duas coisas:
+Pacote compartilhado dos backends NestJS da Merkaly (api, webhooks, signals, payments, providers). Faz duas coisas:
 
 1. **Fonte única de versões**: fixa `@nestjs/*` (versão exata, todos os serviços rodam a mesma), rxjs, amqplib, class-validator, dotenv e também o tooling de desenvolvimento (ESLint, Prettier, TypeScript, typescript-eslint, Nest CLI, ts-node, `@types/node`).
 2. **Infraestrutura comum**: RabbitMQ (publisher + consumidor), contrato de eventos de webhook, logger, filtro de exceções, env e assinaturas.

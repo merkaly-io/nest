@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 
 // Message types are plain strings, `<domain>.<entity>.<fact>` (payment.received): the value is the routing key
 
-export type MerkalyEventSource = 'asaas' | 'stripe' | 'auth0' | 'aliexpress';
+export type MerkalyEventSource = 'asaas' | 'stripe' | 'auth0' | 'aliexpress' | 'sandbox';
 
 export type PaymentProvider = 'asaas';
 
@@ -43,7 +43,7 @@ export interface IdentitySignupRequested {
   company: SignupCompany;
 }
 
-export type ProviderName = 'aliexpress'; // goods provider the merchant buys from
+export type ProviderName = 'aliexpress' | 'sandbox'; // goods provider the merchant buys from, sandbox = fake provider for tests
 
 export interface ProviderProductUpdated {
   provider: ProviderName;
