@@ -95,7 +95,7 @@ export class LoggerService {
     if (!this.isLevelEnabled(tier)) return false;
 
     const color = levelColors[tier] ?? ((txt: string) => txt);
-    const timestamps = this.options?.timestamps ?? process.env.NODE_ENV !== 'production';
+    const timestamps = this.options?.timestamps ?? !env.isProduction;
     const context = requestContext.getStore();
     const origin = context?.origin ?? this.options?.service; // service when there is no request
     const scope = context?.scope?.() ?? this.options?.scope?.();
