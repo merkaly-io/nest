@@ -16,18 +16,24 @@ export const exceptionStatus = (exception: unknown): number => {
   return HttpStatus.INTERNAL_SERVER_ERROR;
 };
 
-export const exceptionReason = (exception: unknown): string => {
-  const body = exception instanceof HttpException ? exception.getResponse() : undefined;
+export const httpExceptionMessage = (exception: HttpException): string | undefined => {
+  const body = exception.getResponse();
   const message = typeof body === 'object' ? (body as { message?: unknown })?.message : body;
-  const text = Array.isArray(message)
-    ? message.join('; ')
-    : typeof message === 'string'
-      ? message
-      : '';
+
+  if (Array.isArray(message)) return message.join('; '); // ValidationPipe
+
+  return typeof message === 'string' ? message : undefined;
+};
+
+export const exceptionReason = (exception: unknown): string => {
+  const text = exception instanceof HttpException ? httpExceptionMessage(exception) : undefined;
   const reason = text || (exception as Error)?.message || 'Unknown error';
 
   return reason.replace(/\?\S*/g, ''); // "Cannot GET /x?token=" never leaks the query
 };
+
+export const exceptionTrace = (exception: unknown, status: number) =>
+  status >= 500 && !(exception instanceof IntrinsicException) ? exception : undefined; // stack only for real 5xx
 
 // Keeps an earlier reason (bodyParserReason); the stack only for real 5xx
 export function rememberError(response: Response, error: string, trace?: unknown) {
@@ -44,9 +50,7 @@ export abstract class AbstractExceptionFilter<T = unknown> extends BaseException
 
   public catch(exception: T, host: ArgumentsHost) {
     if (host.getType() === 'http') {
-      const status = exceptionStatus(exception);
-      const trace =
-        status >= 500 && !(exception instanceof IntrinsicException) ? exception : undefined;
+      const trace = exceptionTrace(exception, exceptionStatus(exception));
 
       this.remember(host.switchToHttp().getResponse<Response>(), exceptionReason(exception), trace);
     }
