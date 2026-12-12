@@ -30,7 +30,7 @@ export const describeError = (error: any): string =>
   error?.err?.message ??
   (typeof error === 'string' ? error : JSON.stringify(error));
 
-// Same status and message as the handler's exception; code stays on getResponse()
+// Code stays on getResponse()
 export const fromInvokeError = ({ status, message, code }: InvokeError): HttpException =>
   new HttpException(
     { statusCode: status, message, ...(code === undefined ? {} : { code }) },
@@ -41,7 +41,7 @@ const GROUP = 'EventsPublisher';
 const REPLY_TO = 'amq.rabbitmq.reply-to'; // direct reply-to, no reply queue
 const PUBLISH_HEADER = 'x-merkaly-publish'; // matches a basic.return with its publish
 
-// No queue is bound to the key on that exchange: the broker returned the message (mandatory)
+// No queue bound to the key
 export class UnroutableMessageException extends ServiceUnavailableException {}
 
 interface PendingInvoke {
@@ -79,7 +79,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return this.brokerStatus;
   }
 
-  // Own exchange, where emit() publishes; asserted on the first emit, never by a gateway
+  // Asserted on the first emit
   public get exchange() {
     return exchangeName(this.options.service);
   }
@@ -105,12 +105,12 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return this.connection?.close();
   }
 
-  // Event: a fact of this service, on its own exchange merkaly.<service>
+  // Own fact, own exchange
   public emit<T>(type: string, data: T, meta?: MerkalyEventMeta): Promise<MerkalyEvent<T>> {
     return this.send({ service: this.options.service, type }, data, meta);
   }
 
-  // Delivered event: an outside fact handed to its owner, on merkaly.<service> (gateway)
+  // Outside fact to its owner (gateway)
   public deliver<T>(
     route: MerkalyRoute,
     data: T,
@@ -119,7 +119,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return this.send(route, data, meta);
   }
 
-  // Command: an order for `service` (no reply), on its exchange merkaly.<service>
+  // Order for `service`, no reply
   public command<T>(
     route: MerkalyRoute,
     data: T,
@@ -128,7 +128,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return this.send(route, data, meta);
   }
 
-  // Invoke: request-reply with `service`; resolves with the handler's return value
+  // Request-reply with `service`
   public invoke<TReq, TRes>(
     { service, type }: MerkalyRoute,
     data: TReq,
@@ -223,7 +223,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     );
   }
 
-  // Runs on every (re)connection
+  // Every (re)connection
   private async setup(channel: ConfirmChannel) {
     channel.on('return', (message: ConsumeMessage) => this.onReturn(message));
 
@@ -262,7 +262,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     });
   }
 
-  // Confirmed and mandatory: resolves once the broker took it and routed it to at least one queue
+  // Confirmed and routed
   private publish(exchange: string, packet: Packet, options: Options.Publish, ms: number) {
     const { channel, connection } = this;
 
@@ -297,7 +297,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
       .finally(() => this.returned.delete(publishId));
   }
 
-  // Lazy: each destination exchange (own included) is asserted on its first publish, then on every reconnect
+  // Lazy, once per exchange
   private assertExchange(channel: ChannelWrapper, exchange: string, ms: number): Promise<void> {
     const known = this.exchanges.get(exchange);
 
@@ -322,7 +322,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return asserted;
   }
 
-  // basic.return arrives before the confirm of the same publish
+  // Arrives before the confirm
   private onReturn(message: ConsumeMessage) {
     const id = message.properties.headers?.[PUBLISH_HEADER] as string | undefined;
 

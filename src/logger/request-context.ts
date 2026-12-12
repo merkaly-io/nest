@@ -17,7 +17,7 @@ export interface RequestContext {
 
 export const requestContext = new AsyncLocalStorage<RequestContext>();
 
-// Adds an outcome to the request line (`-> payment.received`); false outside a request
+// Appends to the request line; false outside one
 export function noteRequest(text: string, level: RequestNoteLevel = 'log') {
   const context = requestContext.getStore();
 
@@ -34,7 +34,7 @@ type ContextRequest = Request & { [CONTEXT]?: RequestContext };
 
 const hostOf = (origin?: string) => origin?.split('/').pop() || undefined;
 
-// Who made the request: our frontends send x-merkaly-host, browsers send Origin, the rest is an IP
+// x-merkaly-host, Origin host or IP
 export function requestOrigin(request: Request) {
   return (
     request.header('x-merkaly-host') ||
@@ -46,14 +46,14 @@ export function requestOrigin(request: Request) {
   );
 }
 
-// Same context object for the whole request, created by whoever runs first
+// One per request, first caller creates it
 export function contextOf(request: Request): RequestContext {
   const req = request as ContextRequest;
 
   return (req[CONTEXT] ??= { origin: requestOrigin(request) });
 }
 
-// Registered by LoggerModule after the body parsers (they can drop async context), like nestjs-cls
+// Re-enters after the body parsers
 @Injectable()
 export class RequestContextMiddleware implements NestMiddleware {
   use(request: Request, _: Response, next: NextFunction) {

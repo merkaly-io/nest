@@ -29,14 +29,14 @@ export const exceptionReason = (exception: unknown): string => {
   return reason.replace(/\?\S*/g, ''); // "Cannot GET /x?token=" never leaks the query
 };
 
-// Keeps an earlier reason (bodyParserReason); the stack only for real 5xx
+// Keeps an earlier reason (bodyParserReason)
 export function rememberError(response: Response, error: string, trace?: unknown) {
   const locals = response.locals as RequestLogLocals;
 
   Object.assign(locals, { error: locals.error ?? error, trace } satisfies RequestLogLocals);
 }
 
-// Hands the error reason (and the 5xx stack) to requestLogger instead of logging it here
+// requestLogger prints the reason
 export abstract class AbstractExceptionFilter<T = unknown> extends BaseExceptionFilter<T> {
   protected remember(response: Response, error: string, trace?: unknown) {
     rememberError(response, error, trace);
@@ -54,7 +54,7 @@ export abstract class AbstractExceptionFilter<T = unknown> extends BaseException
     return super.catch(exception, host);
   }
 
-  // Same reply as BaseExceptionFilter, minus its own log line (requestLogger prints the stack)
+  // Nest reply without its log line
   public handleUnknownError(exception: T, host: ArgumentsHost, applicationRef: HttpServer) {
     const body = isHttpError(exception)
       ? { statusCode: exception.statusCode, message: exception.message }
