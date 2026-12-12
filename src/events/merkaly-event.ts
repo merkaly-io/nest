@@ -1,7 +1,5 @@
 import { randomUUID } from 'crypto';
 
-// Message types are plain strings, `<domain>.<entity>.<fact>` (payment.received): the value is the routing key
-
 export type MerkalyEventSource = 'asaas' | 'stripe' | 'auth0' | 'aliexpress';
 
 export type PaymentProvider = 'asaas';
@@ -73,7 +71,7 @@ export interface MerkalyRawEvent {
 
 export interface MerkalyEvent<T = unknown> {
   id: string; // idempotency key, `<source>:<provider id>` or a UUID
-  type: string; // payment.received, provider.order.status_changed...
+  type: string; // `<domain>.<entity>.<fact>`, the routing key
   version: number; // contract version of `data` for this type
   producer: string; // short service name that published it (webhooks), its exchange is merkaly.<producer>
   source?: MerkalyEventSource;
@@ -85,7 +83,7 @@ export interface MerkalyEvent<T = unknown> {
   raw?: MerkalyRawEvent;
 }
 
-// Invoke (request-reply): same envelope plus the moment the caller stops waiting
+// Request-reply envelope
 export interface MerkalyInvoke<T = unknown> extends MerkalyEvent<T> {
   expiresAt: string; // ISO, after it the consumer drops the request unanswered
 }
@@ -102,7 +100,7 @@ export interface MerkalyEventMeta {
 
 export const RAW_PAYLOAD_LIMIT = 16 * 1024; // bytes of serialized payload
 
-// Sanitizing raw.payload is the producer's job; this only enforces the size cap
+// Size cap only, the producer sanitizes
 function capRaw(raw?: MerkalyRawEvent): MerkalyRawEvent | undefined {
   if (!raw?.payload) return raw;
 

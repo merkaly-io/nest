@@ -52,7 +52,7 @@ interface Binding {
   key: string;
 }
 
-// Declares its queue, asserts every source exchange and binds one exact key per handler
+// One exact key per handler
 abstract class MerkalyServer extends ServerRMQ {
   protected readonly log: LoggerService;
   protected readonly service: string;
@@ -71,7 +71,7 @@ abstract class MerkalyServer extends ServerRMQ {
     this.prefetch = spec.prefetchCount;
   }
 
-  // Nest chains two event handlers of the same key: both would ack the message, so boot fails instead
+  // A key twice would double ack: boot fails
   public override addHandler(
     pattern: any,
     callback: MessageHandler,
@@ -103,7 +103,7 @@ abstract class MerkalyServer extends ServerRMQ {
     });
   }
 
-  // Replaces Nest's setup: several source exchanges and exact keys only (no wildcards option)
+  // Several exchanges, exact keys
   public override async setupChannel(channel: Channel, callback: () => void) {
     const bindings = this.bindings();
     const exchanges = [...new Set(bindings.map(({ exchange }) => exchange))];
@@ -144,7 +144,7 @@ abstract class MerkalyServer extends ServerRMQ {
     return Promise.resolve();
   }
 
-  // Keys are exact and equal to the pattern; .retry hands messages back through the default exchange ('')
+  // .retry comes back through ''
   protected override isPatternOfRoutingKey(
     pattern: string,
     fields: Record<string, any> | undefined,
@@ -158,7 +158,7 @@ abstract class MerkalyServer extends ServerRMQ {
     return matches;
   }
 
-  // No handler for the key (old binding, renamed type): never acked in silence (ENG-115)
+  // Never acked in silence (ENG-115)
   public override handleEvent(pattern: string, packet: ReadPacket, context: RmqContext) {
     if (this.getHandlerByPattern(pattern)) return super.handleEvent(pattern, packet, context);
 
@@ -175,7 +175,7 @@ abstract class MerkalyServer extends ServerRMQ {
   }
 }
 
-// Events and commands: manual ack by EventsConsumer, .retry and .dlq per queue
+// EventsConsumer acks; .retry and .dlq
 export class MerkalyQueueServer extends MerkalyServer {
   private readonly retries: number;
   private readonly retryDelay: number;
@@ -191,9 +191,7 @@ export class MerkalyQueueServer extends MerkalyServer {
       noAck: false, // EventsConsumer acks
       prefetchCount: options.prefetchCount ?? DEFAULT_PREFETCH,
       arguments: {
-        // Frozen: changing them makes the broker refuse the redeclare (PRECONDITION_FAILED).
-        // Production overrides overflow and limits with the merkaly-work operator policy (https://docs.merkaly.io/tecnico/nest/events)
-        'x-message-ttl': WEEK, // unconsumed for a week: to the .dlq
+        'x-message-ttl': WEEK, // a week unconsumed: .dlq; args frozen (PRECONDITION_FAILED)
         'x-max-length': 10_000,
         'x-overflow': 'drop-head', // reject-publish-dlx under the policy
         'x-dead-letter-exchange': '',
@@ -205,7 +203,7 @@ export class MerkalyQueueServer extends MerkalyServer {
     this.retryDelay = options.retryDelay ?? DEFAULT_RETRY_DELAY;
   }
 
-  // .dlq keeps what failed; .retry holds a message for retryDelay and hands it back to the queue
+  // .retry waits retryDelay
   protected override async assertSideQueues(channel: Channel) {
     await channel.assertQueue(deadLetterQueue(this.queue), { durable: true });
     await channel.assertQueue(retryQueue(this.queue), {
@@ -218,7 +216,7 @@ export class MerkalyQueueServer extends MerkalyServer {
     });
   }
 
-  // Nacked without requeue: the queue dead-letters it to its .dlq
+  // Nack goes to the .dlq
   protected override unhandled(reason: string) {
     this.log.error({
       group: DEAD_LETTER_GROUP,
@@ -226,7 +224,7 @@ export class MerkalyQueueServer extends MerkalyServer {
     });
   }
 
-  // The queue of origin comes from this server, never from the payload
+  // Origin from this server, not the payload
   public override handleMessage(message: Record<string, any>, channel: any) {
     if (message) rememberDelivery(message, { queue: this.queue, retries: this.retries });
 
@@ -244,7 +242,7 @@ const readInvoke = (content: Buffer): MerkalyInvoke | undefined => {
   }
 };
 
-// Request-reply: noAck, no .retry nor .dlq, short TTL; a lost invoke times out at the caller
+// noAck, short TTL, no .retry nor .dlq
 export class MerkalyInvokesServer extends MerkalyServer {
   private readonly started = new WeakMap<object, { at: number; line: string }>();
 
@@ -310,12 +308,12 @@ export class MerkalyInvokesServer extends MerkalyServer {
   }
 }
 
-// app.connectMicroservice(rabbitQueue({ url, service: 'api', queue: 'charges', from: 'payments' })) -> merkaly.payments-charges
+// Queue merkaly.<from ?? service>-<queue>
 export const rabbitQueue = (options: RabbitQueueOptions): CustomStrategy => ({
   strategy: new MerkalyQueueServer(options),
 });
 
-// app.connectMicroservice(rabbitInvokes({ url, service: 'api' }))
+// Queue merkaly.<service>-invokes
 export const rabbitInvokes = (options: RabbitInvokesOptions): CustomStrategy => ({
   strategy: new MerkalyInvokesServer(options),
 });
