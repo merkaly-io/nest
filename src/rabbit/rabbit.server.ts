@@ -8,15 +8,15 @@ import {
 import { MerkalyInvoke } from '../events';
 import { LoggerService, requestContext } from '../logger';
 import { DEAD_LETTER_GROUP } from './events.consumer';
-import { describeError } from './events.publisher';
-import { isInvokeError } from './invoke.filter';
+import { INVOKE_GROUP, isInvokeError } from './invoke.filter';
 import {
   INVOKES_TRANSPORT,
   MERKALY_EXTRAS,
   MerkalyHandlerExtras,
   queueTransport,
 } from './rabbit.decorators';
-import { rememberDelivery } from './rabbit.delivery';
+import { readPacketData, rememberDelivery } from './rabbit.delivery';
+import { describeError } from './rabbit.errors';
 import {
   deadLetterQueue,
   exchangeName,
@@ -234,16 +234,6 @@ export class MerkalyQueueServer extends MerkalyServer {
   }
 }
 
-const GROUP = 'INVOKE';
-
-const readInvoke = (content: Buffer): MerkalyInvoke | undefined => {
-  try {
-    return (JSON.parse(content.toString()) as { data?: MerkalyInvoke })?.data; // { pattern, data, id }
-  } catch {
-    return undefined; // Nest answers the malformed packet itself
-  }
-};
-
 // Request-reply: noAck, no .retry nor .dlq, short TTL; a lost invoke times out at the caller
 export class MerkalyInvokesServer extends MerkalyServer {
   private readonly started = new WeakMap<object, { at: number; line: string }>();
@@ -268,11 +258,11 @@ export class MerkalyInvokesServer extends MerkalyServer {
   public override handleMessage(message: Record<string, any>, channel: any) {
     if (!message) return super.handleMessage(message, channel);
 
-    const invoke = readInvoke(message.content as Buffer);
+    const invoke = readPacketData<MerkalyInvoke>(message.content as Buffer); // malformed: Nest answers it itself
     const line = `${invoke?.type} (${invoke?.id})`;
 
     if (Date.parse(invoke?.expiresAt ?? '') <= Date.now()) {
-      this.log.warn({ group: GROUP, message: `${line} expired, dropped` }); // the caller gave up
+      this.log.warn({ group: INVOKE_GROUP, message: `${line} expired, dropped` }); // the caller gave up
 
       return Promise.resolve();
     }
@@ -302,8 +292,8 @@ export class MerkalyInvokesServer extends MerkalyServer {
     if (started) {
       const text = `${started.line} ${failed ? outcome : 'ok'} ${Date.now() - started.at}ms`;
 
-      if (failed) this.log.error({ group: GROUP, message: text });
-      else this.log.log({ group: GROUP, message: text });
+      if (failed) this.log.error({ group: INVOKE_GROUP, message: text });
+      else this.log.log({ group: INVOKE_GROUP, message: text });
     }
 
     return super.sendMessage(message, replyTo, correlationId, context);

@@ -2,8 +2,8 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { RmqContext } from '@nestjs/microservices';
 import { MerkalyEvent } from '../events';
 import { LoggerService, requestContext } from '../logger';
-import { describeError } from './events.publisher';
-import { deliveryOf } from './rabbit.delivery';
+import { deliveryOf, readPacketData } from './rabbit.delivery';
+import { describeError } from './rabbit.errors';
 import { deadLetterQueue, retryQueue } from './rabbit.names';
 import { CONSUMER_OPTIONS, EventsConsumerOptions, InboxEntry } from './rabbit.options';
 import type { ConfirmChannel, ConsumeMessage } from 'amqplib';
@@ -11,13 +11,6 @@ import type { ConfirmChannel, ConsumeMessage } from 'amqplib';
 const GROUP = 'EVENT';
 export const DEAD_LETTER_GROUP = 'DLQ'; // every dead-lettered message logs one error line in this group
 
-const readEvent = (message?: ConsumeMessage): Partial<MerkalyEvent> | undefined => {
-  try {
-    return (JSON.parse(message?.content?.toString() ?? '') as { data?: MerkalyEvent })?.data;
-  } catch {
-    return undefined;
-  }
-};
 const RETRIES_HEADER = 'x-merkaly-retries';
 
 // Business refusal (unknown sale, amount mismatch...): ack and log, retrying will not fix it
@@ -132,7 +125,7 @@ export class EventsConsumer {
   private deadLetter(context: RmqContext, reason: string, trace?: unknown) {
     const message = context.getMessage() as ConsumeMessage;
     const queue = deliveryOf(message)?.queue;
-    const event = readEvent(message);
+    const event = readPacketData<Partial<MerkalyEvent>>(message?.content);
 
     this.channel(context).nack(message, false, false);
     this.logger.error({

@@ -12,7 +12,8 @@ import {
 import { AmqpConnectionManager, ChannelWrapper, connect } from 'amqp-connection-manager';
 import { MerkalyEvent, MerkalyEventMeta, MerkalyInvoke, createMerkalyEvent } from '../events';
 import { LoggerService, noteRequest } from '../logger';
-import { InvokeError, isInvokeError } from './invoke.filter';
+import { fromInvokeError, isInvokeError } from './invoke.filter';
+import { describeError } from './rabbit.errors';
 import { assertMessageType, exchangeName } from './rabbit.names';
 import {
   BrokerStatus,
@@ -24,18 +25,6 @@ import {
   RabbitModuleOptions,
 } from './rabbit.options';
 import type { ConfirmChannel, ConsumeMessage, Options } from 'amqplib';
-
-export const describeError = (error: any): string =>
-  error?.message ??
-  error?.err?.message ??
-  (typeof error === 'string' ? error : JSON.stringify(error));
-
-// Same status and message as the handler's exception; code stays on getResponse()
-export const fromInvokeError = ({ status, message, code }: InvokeError): HttpException =>
-  new HttpException(
-    { statusCode: status, message, ...(code === undefined ? {} : { code }) },
-    status,
-  );
 
 const GROUP = 'EventsPublisher';
 const REPLY_TO = 'amq.rabbitmq.reply-to'; // direct reply-to, no reply queue
