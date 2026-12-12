@@ -1,4 +1,4 @@
-// DS order status as AliExpress pushes it (message 53), for the provider.order.* mappers
+// AliExpress DS status, push 53
 export type AliexpressOrderStatus =
   | 'OrderCreated'
   | 'PaymentAuthorized'

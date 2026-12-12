@@ -19,7 +19,7 @@ const keepRawBody = (
   if (Buffer.isBuffer(buffer)) request.rawBody = buffer;
 };
 
-// Registered right after the body parsers: their parse error message quotes the body, so log a fixed reason
+// Parse errors quote the body: fixed reason
 export function bodyParserReason(): ErrorRequestHandler {
   return (error: BodyParserError, _: Request, response: Response, next: NextFunction) => {
     if (error?.type && error.statusCode) {
@@ -32,7 +32,7 @@ export function bodyParserReason(): ErrorRequestHandler {
   };
 }
 
-// json + urlencoded (+ raw paths) with a safe log reason; Nest then skips its own parsers
+// Nest then skips its own parsers
 export function bodyParsers(app: INestApplication, options: BodyParsersOptions = {}) {
   const verify = options.rawBody ? keepRawBody : undefined;
 
