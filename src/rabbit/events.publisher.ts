@@ -46,6 +46,12 @@ interface Packet {
   id?: string; // only on invokes, Nest replies to packets with id
 }
 
+interface Outgoing {
+  exchange: string;
+  packet: Packet;
+  timeout: number; // ms for the broker confirm
+}
+
 @Injectable()
 export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger: LoggerService;
@@ -147,8 +153,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
       });
 
       this.publish(
-        exchange,
-        { pattern: type, data: invoke, id: correlationId },
+        { exchange, packet: { pattern: type, data: invoke, id: correlationId }, timeout: ms },
         {
           replyTo: REPLY_TO,
           correlationId,
@@ -156,7 +161,6 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
           expiration: String(ms), // the broker drops it too
           persistent: false, // worthless after the timeout
         },
-        ms,
       ).catch((error: Error) => this.settle(correlationId, error));
 
       return reply
@@ -231,10 +235,8 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
       const line = `${type} (${event.id}) -> ${exchange}`;
 
       return this.publish(
-        exchange,
-        { pattern: type, data: event },
+        { exchange, packet: { pattern: type, data: event }, timeout: ms },
         { messageId: event.id, persistent: true },
-        ms,
       )
         .then(() => {
           if (!noteRequest(`-> ${type}`)) this.logger.log({ group: GROUP, message: line }); // own line outside a request
@@ -252,7 +254,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
   }
 
   // Confirmed and mandatory: resolves once the broker took it and routed it to at least one queue
-  private publish(exchange: string, packet: Packet, options: Options.Publish, ms: number) {
+  private publish({ exchange, packet, timeout: ms }: Outgoing, options: Options.Publish) {
     const { channel, connection } = this;
 
     if (!channel || !connection) {
