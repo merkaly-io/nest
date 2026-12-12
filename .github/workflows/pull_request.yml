@@ -24,7 +24,6 @@ jobs:
       - uses: merkaly-io/actions/setup@master
 
       - run: pnpm lint
-        continue-on-error: true
 
       - run: pnpm build
 

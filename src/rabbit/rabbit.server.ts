@@ -234,7 +234,7 @@ export class MerkalyQueueServer extends MerkalyServer {
   }
 }
 
-// Request-reply: noAck, no .retry nor .dlq, short TTL; a lost invoke times out at the caller
+// noAck, short TTL, no .retry nor .dlq
 export class MerkalyInvokesServer extends MerkalyServer {
   private readonly started = new WeakMap<object, { at: number; line: string }>();
 

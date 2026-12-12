@@ -14,7 +14,7 @@ export interface MerkalyHandlerExtras {
   bindings: Record<string, string | null>; // message type -> source service, null = own service
 }
 
-// One transport id per queue: a server only sees the handlers of its own queue
+// One transport per queue
 export const queueTransport = (work: string, from?: string | null) =>
   Symbol.for(`merkaly.queue:${from ?? ''}:${work}`);
 
@@ -36,7 +36,7 @@ const readBindings = (fn: object): Record<string, string | null> =>
     MERKALY_EXTRAS
   ]?.bindings ?? {};
 
-// Stackable: every decorator adds its keys and source exchange to the same handler
+// Stackable decorators
 function bindQueue(decorator: string, types: Types, queue: string, from: string | null) {
   const list = ([] as string[]).concat(types).map(assertMessageType);
   if (from !== null) assertServiceName(from);
@@ -68,15 +68,15 @@ function bindQueue(decorator: string, types: Types, queue: string, from: string 
   };
 }
 
-// Reacts to a fact on merkaly.<from> (own exchange without from), emitted or delivered; exact keys only
+// Fact on merkaly.<from ?? own service>
 export const HandleEvent = (types: Types, { queue, from }: HandleEventOptions) =>
   bindQueue('HandleEvent', types, queue, from ?? null);
 
-// Runs an order sent to this service with publisher.command(): bound to the own exchange
+// From publisher.command(), own exchange
 export const HandleCommand = (types: Types, { queue }: HandleCommandOptions) =>
   bindQueue('HandleCommand', types, queue, null);
 
-// Answers publisher.invoke() on merkaly.<service>-invokes: the return value is the reply, a throw is { status, message, code? }
+// Returns the reply, a throw is an InvokeError
 export const HandleInvoke = (type: string) => {
   const extras = { [MERKALY_EXTRAS]: { bindings: { [assertMessageType(type)]: null } } };
 

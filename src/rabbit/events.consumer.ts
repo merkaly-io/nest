@@ -13,7 +13,7 @@ export const DEAD_LETTER_GROUP = 'DLQ'; // every dead-lettered message logs one 
 
 const RETRIES_HEADER = 'x-merkaly-retries';
 
-// Business refusal (unknown sale, amount mismatch...): ack and log, retrying will not fix it
+// Business refusal: ack, no retry
 export class EventRejectedException extends Error {}
 
 export interface HandleOptions {
@@ -31,7 +31,7 @@ export class EventsConsumer {
     this.logger = logger ?? new LoggerService();
   }
 
-  // Runs the handler and settles the message: ack, .retry or .dlq of the queue it came from
+  // Ack, .retry or .dlq
   public handle<T>(
     event: MerkalyEvent<T>,
     context: RmqContext,
@@ -84,7 +84,7 @@ export class EventsConsumer {
     });
   }
 
-  // Only messages consumed by a rabbitQueue() server: the queue of origin is part of the key
+  // Only rabbitQueue() deliveries
   private inboxEntry(event: MerkalyEvent, context: RmqContext): InboxEntry | undefined {
     const queue = deliveryOf(context.getMessage())?.queue;
 
@@ -99,7 +99,7 @@ export class EventsConsumer {
     return Promise.resolve().then(() => this.options.inbox!.has(entry));
   }
 
-  // The handler already ran: a failed write only risks a second run on redelivery, so it still acks
+  // A failed write still acks
   private remember(entry: InboxEntry | undefined, line: (text: string) => string) {
     if (!entry) return Promise.resolve();
 
@@ -121,7 +121,7 @@ export class EventsConsumer {
     this.channel(context).ack(context.getMessage() as ConsumeMessage);
   }
 
-  // The queue dead-letters to its .dlq on nack without requeue; the DLQ line is what alerts watch (ENG-116)
+  // Alerts watch the DLQ line (ENG-116)
   private deadLetter(context: RmqContext, reason: string, trace?: unknown) {
     const message = context.getMessage() as ConsumeMessage;
     const queue = deliveryOf(message)?.queue;
@@ -146,7 +146,7 @@ export class EventsConsumer {
       );
   }
 
-  // Acks the original only once the broker confirmed the copy in .retry (ENG-91); otherwise requeues it
+  // Ack after .retry confirms (ENG-91)
   private retry(context: RmqContext, message: string, trace: unknown): Promise<void> {
     const msg = context.getMessage() as ConsumeMessage;
     const delivery = deliveryOf(msg);

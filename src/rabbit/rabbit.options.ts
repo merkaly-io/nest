@@ -48,7 +48,7 @@ export interface InboxEntry {
   type: string;
 }
 
-// Optional dedupe (ENG-112): the app stores what each queue already processed, the package stays storage free
+// Optional dedupe stored by the app (ENG-112)
 export interface EventsInbox {
   has(entry: InboxEntry): Promise<boolean>; // true: ack and skip the handler
   add(entry: InboxEntry): Promise<unknown>; // after the handler succeeded, before the ack
@@ -72,7 +72,7 @@ export interface EventsConsumerAsyncOptions extends Pick<ModuleMetadata, 'import
   inject?: any[];
 }
 
-// Where a deliver, command or invoke goes: exchange merkaly.<service>, routing key = type
+// Exchange merkaly.<service>, key = type
 export interface MerkalyRoute {
   service: string; // destination owner (api, payments, auth)
   type: string; // message type (payment.confirmed, email.send)
@@ -84,7 +84,7 @@ export interface MerkalyInvokeOptions extends MerkalyEventMeta {
 
 export type BrokerStatus = 'disabled' | 'connecting' | 'connected' | 'disconnected';
 
-// Fails boot with a clear error instead of publishing to a wrong exchange
+// Fails boot on a wrong name
 export function checkRabbitOptions(options: RabbitModuleOptions): RabbitModuleOptions {
   assertServiceName(options?.service);
 

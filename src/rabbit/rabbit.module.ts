@@ -14,7 +14,7 @@ import {
 @Global()
 @Module({})
 export class RabbitModule {
-  // Publisher of this service: emit() to merkaly.<service>, command()/invoke() to merkaly.<target>
+  // EventsPublisher of this service
   static forRoot(options: RabbitModuleOptions): DynamicModule {
     return {
       module: RabbitModule,
@@ -43,7 +43,7 @@ export class RabbitModule {
     };
   }
 
-  // EventsConsumer.handle for the handlers of every rabbitQueue() server of the app
+  // EventsConsumer for rabbitQueue() handlers
   static forConsumer(options: EventsConsumerOptions = {}): DynamicModule {
     return {
       module: RabbitModule,

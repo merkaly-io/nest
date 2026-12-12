@@ -2,7 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/co
 import { exceptionReason, exceptionStatus, exceptionTrace, rememberError } from './abstract.filter';
 import type { Request, Response } from 'express';
 
-// Ready-made global filter with a JSON body ({ statusCode, message, path, timestamp }); requestLogger prints the reason
+// { statusCode, message, path, timestamp }
 @Catch()
 export class ExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {

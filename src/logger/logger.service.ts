@@ -14,7 +14,7 @@ const STREAMS: Partial<Record<LogLevel, (line: string) => void>> = {
   warn: console.warn,
 };
 
-// LOG_LEVEL prints that level and above; default `log` in production, `debug` outside
+// LOG_LEVEL, default log in prod, debug outside
 const minimumLevel = () => {
   const fallback: LogLevel = env.isProduction ? 'log' : 'debug';
   const value = env.string('LOG_LEVEL')?.trim().toLowerCase();
@@ -41,7 +41,7 @@ const fit = (value: string | undefined, width: number) => {
   return text.length > width ? `${text.slice(0, width - 1)}…` : text.padEnd(width);
 };
 
-// `LEVEL ORIGIN SCOPE KIND:: MESSAGE`, fixed widths, `-` when missing; KIND opens the description, never cut
+// LEVEL ORIGIN SCOPE KIND:: MESSAGE
 @Injectable()
 export class LoggerService {
   private readonly minimum: number;
@@ -82,7 +82,7 @@ export class LoggerService {
     this.print('verbose', options.group, options.message);
   }
 
-  // Request line from requestLogger: KIND = method, MESSAGE = `/path STATUS Nms "reason"`
+  // The requestLogger line
   public request(tier: LogLevel, { method, message, trace }: RequestLine) {
     if (this.print(tier, method, message)) this.trace(trace); // no stack under a filtered line
   }

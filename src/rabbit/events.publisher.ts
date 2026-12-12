@@ -253,7 +253,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     });
   }
 
-  // Confirmed and mandatory: resolves once the broker took it and routed it to at least one queue
+  // Confirmed and routed
   private publish({ exchange, packet, timeout: ms }: Outgoing, options: Options.Publish) {
     const { channel, connection } = this;
 

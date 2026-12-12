@@ -11,7 +11,7 @@ import { Observable, throwError } from 'rxjs';
 import { httpExceptionMessage } from '../filters';
 import { LoggerService } from '../logger';
 
-// Wire shape of a failed invoke, the `err` of the Nest reply packet
+// `err` of the reply packet
 export interface InvokeError {
   status: number; // HTTP status of the handler's exception, 500 for anything else
   message: string;
@@ -44,14 +44,14 @@ export const toInvokeError = (exception: unknown): InvokeError => {
   };
 };
 
-// Same status and message as the handler's exception; code stays on getResponse()
+// Code stays on getResponse()
 export const fromInvokeError = ({ status, message, code }: InvokeError): HttpException =>
   new HttpException(
     { statusCode: status, message, ...(code === undefined ? {} : { code }) },
     status,
   );
 
-// Set by @HandleInvoke: the reply carries the status and message instead of Nest's generic error
+// Set by @HandleInvoke
 @Catch()
 @Injectable()
 export class InvokeExceptionFilter implements RpcExceptionFilter {

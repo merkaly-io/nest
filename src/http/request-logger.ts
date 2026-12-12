@@ -22,7 +22,7 @@ const MAX_REASON = 200; // validator messages may echo request values
 const capped = (reason: string) =>
   reason.length > MAX_REASON ? `${reason.slice(0, MAX_REASON)}…` : reason;
 
-// Global express middleware for app.use (covers Swagger and unknown routes); never logs body, headers, tokens or query
+// Never logs body, headers or query
 export function requestLogger(
   app: INestApplicationContext,
   options: RequestLoggerOptions = {},
@@ -56,7 +56,7 @@ export function requestLogger(
         ? 'debug'
         : notes.reduce((level, note) => higher(level, note.level), status);
 
-      // scope resolved now: guards may set the organization late in the request
+      // Scope resolved late: guards set it
       requestContext.run(context, () =>
         logger.request(tier, {
           method: kind || request.method,
