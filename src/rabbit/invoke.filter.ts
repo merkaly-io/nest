@@ -8,6 +8,7 @@ import {
   RpcExceptionFilter,
 } from '@nestjs/common';
 import { Observable, throwError } from 'rxjs';
+import { httpExceptionMessage } from '../filters';
 import { LoggerService } from '../logger';
 
 // `err` of the reply packet
@@ -17,20 +18,11 @@ export interface InvokeError {
   code?: string | number; // from the exception response, when the handler set one
 }
 
-const GROUP = 'INVOKE';
+export const INVOKE_GROUP = 'INVOKE';
 
 export const isInvokeError = (error: unknown): error is InvokeError =>
   typeof (error as InvokeError)?.status === 'number' &&
   typeof (error as InvokeError)?.message === 'string';
-
-const readMessage = (exception: HttpException): string => {
-  const body = exception.getResponse();
-  const message = typeof body === 'object' ? (body as { message?: unknown }).message : body;
-
-  if (Array.isArray(message)) return message.join('; '); // ValidationPipe
-
-  return typeof message === 'string' ? message : exception.message;
-};
 
 const readCode = (exception: HttpException): InvokeError['code'] => {
   const code = (exception.getResponse() as { code?: unknown })?.code;
@@ -47,10 +39,17 @@ export const toInvokeError = (exception: unknown): InvokeError => {
 
   return {
     status: exception.getStatus(),
-    message: readMessage(exception),
+    message: httpExceptionMessage(exception) ?? exception.message,
     ...(code === undefined ? {} : { code }),
   };
 };
+
+// Code stays on getResponse()
+export const fromInvokeError = ({ status, message, code }: InvokeError): HttpException =>
+  new HttpException(
+    { statusCode: status, message, ...(code === undefined ? {} : { code }) },
+    status,
+  );
 
 // Set by @HandleInvoke
 @Catch()
@@ -65,7 +64,7 @@ export class InvokeExceptionFilter implements RpcExceptionFilter {
   public catch(exception: unknown, _host: ArgumentsHost): Observable<never> {
     if (!(exception instanceof HttpException)) {
       this.logger.error({
-        group: GROUP,
+        group: INVOKE_GROUP,
         message: (exception as Error)?.message ?? String(exception),
         trace: exception,
       });

@@ -16,27 +16,33 @@ export const exceptionStatus = (exception: unknown): number => {
   return HttpStatus.INTERNAL_SERVER_ERROR;
 };
 
-export const exceptionReason = (exception: unknown): string => {
-  const body = exception instanceof HttpException ? exception.getResponse() : undefined;
+export const httpExceptionMessage = (exception: HttpException): string | undefined => {
+  const body = exception.getResponse();
   const message = typeof body === 'object' ? (body as { message?: unknown })?.message : body;
-  const text = Array.isArray(message)
-    ? message.join('; ')
-    : typeof message === 'string'
-      ? message
-      : '';
+
+  if (Array.isArray(message)) return message.join('; '); // ValidationPipe
+
+  return typeof message === 'string' ? message : undefined;
+};
+
+export const exceptionReason = (exception: unknown): string => {
+  const text = exception instanceof HttpException ? httpExceptionMessage(exception) : undefined;
   const reason = text || (exception as Error)?.message || 'Unknown error';
 
   return reason.replace(/\?\S*/g, ''); // "Cannot GET /x?token=" never leaks the query
 };
 
-// Keeps an earlier reason (bodyParserReason)
+export const exceptionTrace = (exception: unknown, status: number) =>
+  status >= 500 && !(exception instanceof IntrinsicException) ? exception : undefined; // stack only for real 5xx
+
+// Keeps an earlier reason (bodyParserReason); the stack only for real 5xx
 export function rememberError(response: Response, error: string, trace?: unknown) {
   const locals = response.locals as RequestLogLocals;
 
   Object.assign(locals, { error: locals.error ?? error, trace } satisfies RequestLogLocals);
 }
 
-// requestLogger prints the reason
+// Hands the error reason (and the 5xx stack) to requestLogger instead of logging it here
 export abstract class AbstractExceptionFilter<T = unknown> extends BaseExceptionFilter<T> {
   protected remember(response: Response, error: string, trace?: unknown) {
     rememberError(response, error, trace);
@@ -44,9 +50,7 @@ export abstract class AbstractExceptionFilter<T = unknown> extends BaseException
 
   public catch(exception: T, host: ArgumentsHost) {
     if (host.getType() === 'http') {
-      const status = exceptionStatus(exception);
-      const trace =
-        status >= 500 && !(exception instanceof IntrinsicException) ? exception : undefined;
+      const trace = exceptionTrace(exception, exceptionStatus(exception));
 
       this.remember(host.switchToHttp().getResponse<Response>(), exceptionReason(exception), trace);
     }
@@ -54,7 +58,7 @@ export abstract class AbstractExceptionFilter<T = unknown> extends BaseException
     return super.catch(exception, host);
   }
 
-  // Nest reply without its log line
+  // Same reply as BaseExceptionFilter, minus its own log line (requestLogger prints the stack)
   public handleUnknownError(exception: T, host: ArgumentsHost, applicationRef: HttpServer) {
     const body = isHttpError(exception)
       ? { statusCode: exception.statusCode, message: exception.message }

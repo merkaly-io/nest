@@ -8,15 +8,15 @@ import {
 import { MerkalyInvoke } from '../events';
 import { LoggerService, requestContext } from '../logger';
 import { DEAD_LETTER_GROUP } from './events.consumer';
-import { describeError } from './events.publisher';
-import { isInvokeError } from './invoke.filter';
+import { INVOKE_GROUP, isInvokeError } from './invoke.filter';
 import {
   INVOKES_TRANSPORT,
   MERKALY_EXTRAS,
   MerkalyHandlerExtras,
   queueTransport,
 } from './rabbit.decorators';
-import { rememberDelivery } from './rabbit.delivery';
+import { readPacketData, rememberDelivery } from './rabbit.delivery';
+import { describeError } from './rabbit.errors';
 import {
   deadLetterQueue,
   exchangeName,
@@ -52,7 +52,7 @@ interface Binding {
   key: string;
 }
 
-// One exact key per handler
+// Declares its queue, asserts every source exchange and binds one exact key per handler
 abstract class MerkalyServer extends ServerRMQ {
   protected readonly log: LoggerService;
   protected readonly service: string;
@@ -71,7 +71,7 @@ abstract class MerkalyServer extends ServerRMQ {
     this.prefetch = spec.prefetchCount;
   }
 
-  // A key twice would double ack: boot fails
+  // Nest chains two event handlers of the same key: both would ack the message, so boot fails instead
   public override addHandler(
     pattern: any,
     callback: MessageHandler,
@@ -103,7 +103,7 @@ abstract class MerkalyServer extends ServerRMQ {
     });
   }
 
-  // Several exchanges, exact keys
+  // Replaces Nest's setup: several source exchanges and exact keys only (no wildcards option)
   public override async setupChannel(channel: Channel, callback: () => void) {
     const bindings = this.bindings();
     const exchanges = [...new Set(bindings.map(({ exchange }) => exchange))];
@@ -144,7 +144,7 @@ abstract class MerkalyServer extends ServerRMQ {
     return Promise.resolve();
   }
 
-  // .retry comes back through ''
+  // Keys are exact and equal to the pattern; .retry hands messages back through the default exchange ('')
   protected override isPatternOfRoutingKey(
     pattern: string,
     fields: Record<string, any> | undefined,
@@ -158,7 +158,7 @@ abstract class MerkalyServer extends ServerRMQ {
     return matches;
   }
 
-  // Never acked in silence (ENG-115)
+  // No handler for the key (old binding, renamed type): never acked in silence (ENG-115)
   public override handleEvent(pattern: string, packet: ReadPacket, context: RmqContext) {
     if (this.getHandlerByPattern(pattern)) return super.handleEvent(pattern, packet, context);
 
@@ -175,7 +175,7 @@ abstract class MerkalyServer extends ServerRMQ {
   }
 }
 
-// EventsConsumer acks; .retry and .dlq
+// Events and commands: manual ack by EventsConsumer, .retry and .dlq per queue
 export class MerkalyQueueServer extends MerkalyServer {
   private readonly retries: number;
   private readonly retryDelay: number;
@@ -191,7 +191,9 @@ export class MerkalyQueueServer extends MerkalyServer {
       noAck: false, // EventsConsumer acks
       prefetchCount: options.prefetchCount ?? DEFAULT_PREFETCH,
       arguments: {
-        'x-message-ttl': WEEK, // a week unconsumed: .dlq; args frozen (PRECONDITION_FAILED)
+        // Frozen: changing them makes the broker refuse the redeclare (PRECONDITION_FAILED).
+        // Production overrides overflow and limits with the merkaly-work operator policy (https://docs.merkaly.io/tecnico/nest/events)
+        'x-message-ttl': WEEK, // unconsumed for a week: to the .dlq
         'x-max-length': 10_000,
         'x-overflow': 'drop-head', // reject-publish-dlx under the policy
         'x-dead-letter-exchange': '',
@@ -203,7 +205,7 @@ export class MerkalyQueueServer extends MerkalyServer {
     this.retryDelay = options.retryDelay ?? DEFAULT_RETRY_DELAY;
   }
 
-  // .retry waits retryDelay
+  // .dlq keeps what failed; .retry holds a message for retryDelay and hands it back to the queue
   protected override async assertSideQueues(channel: Channel) {
     await channel.assertQueue(deadLetterQueue(this.queue), { durable: true });
     await channel.assertQueue(retryQueue(this.queue), {
@@ -216,7 +218,7 @@ export class MerkalyQueueServer extends MerkalyServer {
     });
   }
 
-  // Nack goes to the .dlq
+  // Nacked without requeue: the queue dead-letters it to its .dlq
   protected override unhandled(reason: string) {
     this.log.error({
       group: DEAD_LETTER_GROUP,
@@ -224,23 +226,13 @@ export class MerkalyQueueServer extends MerkalyServer {
     });
   }
 
-  // Origin from this server, not the payload
+  // The queue of origin comes from this server, never from the payload
   public override handleMessage(message: Record<string, any>, channel: any) {
     if (message) rememberDelivery(message, { queue: this.queue, retries: this.retries });
 
     return super.handleMessage(message, channel);
   }
 }
-
-const GROUP = 'INVOKE';
-
-const readInvoke = (content: Buffer): MerkalyInvoke | undefined => {
-  try {
-    return (JSON.parse(content.toString()) as { data?: MerkalyInvoke })?.data; // { pattern, data, id }
-  } catch {
-    return undefined; // Nest answers the malformed packet itself
-  }
-};
 
 // noAck, short TTL, no .retry nor .dlq
 export class MerkalyInvokesServer extends MerkalyServer {
@@ -266,11 +258,11 @@ export class MerkalyInvokesServer extends MerkalyServer {
   public override handleMessage(message: Record<string, any>, channel: any) {
     if (!message) return super.handleMessage(message, channel);
 
-    const invoke = readInvoke(message.content as Buffer);
+    const invoke = readPacketData<MerkalyInvoke>(message.content as Buffer); // malformed: Nest answers it itself
     const line = `${invoke?.type} (${invoke?.id})`;
 
     if (Date.parse(invoke?.expiresAt ?? '') <= Date.now()) {
-      this.log.warn({ group: GROUP, message: `${line} expired, dropped` }); // the caller gave up
+      this.log.warn({ group: INVOKE_GROUP, message: `${line} expired, dropped` }); // the caller gave up
 
       return Promise.resolve();
     }
@@ -300,20 +292,20 @@ export class MerkalyInvokesServer extends MerkalyServer {
     if (started) {
       const text = `${started.line} ${failed ? outcome : 'ok'} ${Date.now() - started.at}ms`;
 
-      if (failed) this.log.error({ group: GROUP, message: text });
-      else this.log.log({ group: GROUP, message: text });
+      if (failed) this.log.error({ group: INVOKE_GROUP, message: text });
+      else this.log.log({ group: INVOKE_GROUP, message: text });
     }
 
     return super.sendMessage(message, replyTo, correlationId, context);
   }
 }
 
-// Queue merkaly.<from ?? service>-<queue>
+// app.connectMicroservice(rabbitQueue({ url, service: 'api', queue: 'charges', from: 'payments' })) -> merkaly.payments-charges
 export const rabbitQueue = (options: RabbitQueueOptions): CustomStrategy => ({
   strategy: new MerkalyQueueServer(options),
 });
 
-// Queue merkaly.<service>-invokes
+// app.connectMicroservice(rabbitInvokes({ url, service: 'api' }))
 export const rabbitInvokes = (options: RabbitInvokesOptions): CustomStrategy => ({
   strategy: new MerkalyInvokesServer(options),
 });

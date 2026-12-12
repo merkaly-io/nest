@@ -12,7 +12,8 @@ import {
 import { AmqpConnectionManager, ChannelWrapper, connect } from 'amqp-connection-manager';
 import { MerkalyEvent, MerkalyEventMeta, MerkalyInvoke, createMerkalyEvent } from '../events';
 import { LoggerService, noteRequest } from '../logger';
-import { InvokeError, isInvokeError } from './invoke.filter';
+import { fromInvokeError, isInvokeError } from './invoke.filter';
+import { describeError } from './rabbit.errors';
 import { assertMessageType, exchangeName } from './rabbit.names';
 import {
   BrokerStatus,
@@ -25,23 +26,11 @@ import {
 } from './rabbit.options';
 import type { ConfirmChannel, ConsumeMessage, Options } from 'amqplib';
 
-export const describeError = (error: any): string =>
-  error?.message ??
-  error?.err?.message ??
-  (typeof error === 'string' ? error : JSON.stringify(error));
-
-// Code stays on getResponse()
-export const fromInvokeError = ({ status, message, code }: InvokeError): HttpException =>
-  new HttpException(
-    { statusCode: status, message, ...(code === undefined ? {} : { code }) },
-    status,
-  );
-
 const GROUP = 'EventsPublisher';
 const REPLY_TO = 'amq.rabbitmq.reply-to'; // direct reply-to, no reply queue
 const PUBLISH_HEADER = 'x-merkaly-publish'; // matches a basic.return with its publish
 
-// No queue bound to the key
+// No queue is bound to the key on that exchange: the broker returned the message (mandatory)
 export class UnroutableMessageException extends ServiceUnavailableException {}
 
 interface PendingInvoke {
@@ -55,6 +44,12 @@ interface Packet {
   pattern: string; // Nest RMQ packet: pattern = routing key = type
   data: MerkalyEvent;
   id?: string; // only on invokes, Nest replies to packets with id
+}
+
+interface Outgoing {
+  exchange: string;
+  packet: Packet;
+  timeout: number; // ms for the broker confirm
 }
 
 @Injectable()
@@ -79,7 +74,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return this.brokerStatus;
   }
 
-  // Asserted on the first emit
+  // Own exchange, where emit() publishes; asserted on the first emit, never by a gateway
   public get exchange() {
     return exchangeName(this.options.service);
   }
@@ -105,12 +100,12 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return this.connection?.close();
   }
 
-  // Own fact, own exchange
+  // Event: a fact of this service, on its own exchange merkaly.<service>
   public emit<T>(type: string, data: T, meta?: MerkalyEventMeta): Promise<MerkalyEvent<T>> {
     return this.send({ service: this.options.service, type }, data, meta);
   }
 
-  // Outside fact to its owner (gateway)
+  // Delivered event: an outside fact handed to its owner, on merkaly.<service> (gateway)
   public deliver<T>(
     route: MerkalyRoute,
     data: T,
@@ -119,7 +114,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return this.send(route, data, meta);
   }
 
-  // Order for `service`, no reply
+  // Command: an order for `service` (no reply), on its exchange merkaly.<service>
   public command<T>(
     route: MerkalyRoute,
     data: T,
@@ -128,7 +123,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return this.send(route, data, meta);
   }
 
-  // Request-reply with `service`
+  // Invoke: request-reply with `service`; resolves with the handler's return value
   public invoke<TReq, TRes>(
     { service, type }: MerkalyRoute,
     data: TReq,
@@ -158,8 +153,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
       });
 
       this.publish(
-        exchange,
-        { pattern: type, data: invoke, id: correlationId },
+        { exchange, packet: { pattern: type, data: invoke, id: correlationId }, timeout: ms },
         {
           replyTo: REPLY_TO,
           correlationId,
@@ -167,7 +161,6 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
           expiration: String(ms), // the broker drops it too
           persistent: false, // worthless after the timeout
         },
-        ms,
       ).catch((error: Error) => this.settle(correlationId, error));
 
       return reply
@@ -223,7 +216,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     );
   }
 
-  // Every (re)connection
+  // Runs on every (re)connection
   private async setup(channel: ConfirmChannel) {
     channel.on('return', (message: ConsumeMessage) => this.onReturn(message));
 
@@ -242,10 +235,8 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
       const line = `${type} (${event.id}) -> ${exchange}`;
 
       return this.publish(
-        exchange,
-        { pattern: type, data: event },
+        { exchange, packet: { pattern: type, data: event }, timeout: ms },
         { messageId: event.id, persistent: true },
-        ms,
       )
         .then(() => {
           if (!noteRequest(`-> ${type}`)) this.logger.log({ group: GROUP, message: line }); // own line outside a request
@@ -263,7 +254,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
   }
 
   // Confirmed and routed
-  private publish(exchange: string, packet: Packet, options: Options.Publish, ms: number) {
+  private publish({ exchange, packet, timeout: ms }: Outgoing, options: Options.Publish) {
     const { channel, connection } = this;
 
     if (!channel || !connection) {
@@ -297,7 +288,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
       .finally(() => this.returned.delete(publishId));
   }
 
-  // Lazy, once per exchange
+  // Lazy: each destination exchange (own included) is asserted on its first publish, then on every reconnect
   private assertExchange(channel: ChannelWrapper, exchange: string, ms: number): Promise<void> {
     const known = this.exchanges.get(exchange);
 
@@ -322,7 +313,7 @@ export class EventsPublisher implements OnApplicationBootstrap, OnApplicationShu
     return asserted;
   }
 
-  // Arrives before the confirm
+  // basic.return arrives before the confirm of the same publish
   private onReturn(message: ConsumeMessage) {
     const id = message.properties.headers?.[PUBLISH_HEADER] as string | undefined;
 

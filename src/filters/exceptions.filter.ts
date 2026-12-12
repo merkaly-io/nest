@@ -1,11 +1,5 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  IntrinsicException,
-} from '@nestjs/common';
-import { exceptionReason, exceptionStatus, rememberError } from './abstract.filter';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
+import { exceptionReason, exceptionStatus, exceptionTrace, rememberError } from './abstract.filter';
 import type { Request, Response } from 'express';
 
 // { statusCode, message, path, timestamp }
@@ -22,10 +16,7 @@ export class ExceptionsFilter implements ExceptionFilter {
     const isHttp = exception instanceof HttpException;
     const body = isHttp ? exception.getResponse() : 'Internal server error';
     const message = typeof body === 'string' ? body : (body as { message?: unknown }).message;
-    const trace =
-      statusCode >= 500 && !(exception instanceof IntrinsicException) ? exception : undefined;
-
-    rememberError(response, exceptionReason(exception), trace);
+    rememberError(response, exceptionReason(exception), exceptionTrace(exception, statusCode));
 
     response.status(statusCode).json({
       statusCode,
