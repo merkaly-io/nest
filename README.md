@@ -1,4 +1,4 @@
-# @merkaly/nest
+# @merkaly-io/nest
 
 Pacote compartilhado dos backends NestJS da Merkaly (api, webhooks, signals, payments). Faz duas coisas:
 
@@ -13,7 +13,7 @@ La documentación técnica (arquitectura, convenciones, setup, runbooks y contra
 
 ## Regra de versões
 
-- O app **nunca** declara pacotes que `@merkaly/nest` já fornece (veja `dependencies` no `package.json`). Eles chegam ao app pelo `shamefully-hoist`.
+- O app **nunca** declara pacotes que `@merkaly-io/nest` já fornece (veja `dependencies` no `package.json`). Eles chegam ao app pelo `shamefully-hoist`.
 - Tudo o que o app importa e **não** está nesse pacote (ex.: `mongoose`, `stripe`, `express`, `@nestjs/mongoose`, `@nestjs/swagger`) é declarado no próprio app. Nunca dependa de um pacote transitivo que não esteja na lista.
 
 ## Uso em um app
@@ -30,7 +30,7 @@ strict-peer-dependencies=false
 ```json
 {
   "dependencies": {
-    "@merkaly/nest": "^0.5.0"
+    "@merkaly-io/nest": "^0.5.0"
   }
 }
 ```
@@ -51,7 +51,7 @@ import {
   exchangeName, queueName, invokesQueueName, RabbitNameError, // nomes por convenção
   MerkalyEvent, MerkalyInvoke, createMerkalyEvent, AliexpressOrderStatus, PaymentRef, // sobre e tipos de data
   SignatureGuard, safeCompare, hmacDigest, verifyHmac,
-} from '@merkaly/nest';
+} from '@merkaly-io/nest';
 ```
 
 ### Módulos
