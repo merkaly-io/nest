@@ -110,6 +110,7 @@ LOG_LEVEL=warn    # só WARN e ERROR
 **PostHog Logs**: com `NODE_ENV=production` e `POSTHOG_LOGS_KEY` (chave do projeto, `phc_...`), cada linha impressa vai também para o PostHog (região US), em lotes e em segundo plano. Sem a chave nada é enviado e o console não muda. O nível mínimo é o mesmo (`LOG_LEVEL`).
 
 - Cada registro leva `service.name` (o `service` do módulo), a severidade, a mensagem e `kind`. Também leva `organization_id` se o SCOPE for um `org_...`, `origin` se for um host (nunca o IP do visitante) e, nos erros, o stack em `exception.stacktrace`.
+- Antes do envio, emails, CPFs e tokens da mensagem e do stack viram `[email]`, `[cpf]` e `[token]` (`redact`). O console não muda. Nomes, endereços e telefones não são reconhecidos: não os coloque na mensagem de um erro.
 - Ao desligar, o `LoggerModule` envia o lote pendente (até 5 s). Precisa de `app.enableShutdownHooks()` e, no Railway, de `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`: o padrão é 0 e o processo morre antes do envio.
 - Um PostHog fora do ar não afeta o app e não deixa aviso no console.
 

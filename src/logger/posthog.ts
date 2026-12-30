@@ -1,5 +1,6 @@
 import { PostHog } from 'posthog-node';
 import { env } from '../config';
+import { redact } from './redact';
 import type { LogLevel } from '@nestjs/common';
 
 const HOST = 'https://us.i.posthog.com';
@@ -39,13 +40,13 @@ export class PostHogLogs {
 
   public send({ tier, kind, message, origin, scope, stack }: PostHogLogLine) {
     this.client?.captureLog({
-      body: message || kind, // PostHog drops a record without body
+      body: redact(String(message || kind)), // PostHog drops a record without body
       level: SEVERITY[tier],
       attributes: {
         kind,
         ...(origin && HOSTNAME.test(origin) && { origin }),
         ...(scope?.startsWith('org_') && { organization_id: scope }),
-        ...(typeof stack === 'string' && { 'exception.stacktrace': stack }),
+        ...(typeof stack === 'string' && { 'exception.stacktrace': redact(stack) }),
       },
     });
   }
