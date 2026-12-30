@@ -39,7 +39,7 @@ export class PostHogLogs {
 
   public send({ tier, kind, message, origin, scope, stack }: PostHogLogLine) {
     this.client?.captureLog({
-      body: message,
+      body: message || kind, // PostHog drops a record without body
       level: SEVERITY[tier],
       attributes: {
         kind,
