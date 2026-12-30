@@ -1,7 +1,8 @@
-import { Inject, Injectable, LogLevel, Optional } from '@nestjs/common';
+import { Inject, Injectable, LogLevel, OnApplicationShutdown, Optional } from '@nestjs/common';
 import Chalk from 'chalk';
 import { env } from '../config';
 import { LOGGER_OPTIONS, LoggerModuleOptions, LoggingOptions, RequestLine } from './logger.options';
+import { PostHogLogs } from './posthog';
 import { requestContext } from './request-context';
 
 const chalk = new Chalk.Instance(); // own instance; color only on a TTY or with FORCE_COLOR
@@ -43,19 +44,26 @@ const fit = (value: string | undefined, width: number) => {
 
 // LEVEL ORIGIN SCOPE KIND:: MESSAGE
 @Injectable()
-export class LoggerService {
+export class LoggerService implements OnApplicationShutdown {
   private readonly minimum: number;
+  private readonly posthog: PostHogLogs;
 
   constructor(@Optional() @Inject(LOGGER_OPTIONS) private readonly options?: LoggerModuleOptions) {
     const { level, invalid } = minimumLevel();
 
     this.minimum = LEVELS.indexOf(level);
+    this.posthog = new PostHogLogs(options?.service);
 
     if (invalid)
       this.warn({
         group: 'LoggerService',
         message: `LOG_LEVEL "${invalid}" is not a level, using ${level}`,
       });
+  }
+
+  // Needs app.enableShutdownHooks()
+  public onApplicationShutdown() {
+    return this.posthog.shutdown();
   }
 
   public isLevelEnabled(level: LogLevel) {
@@ -67,7 +75,7 @@ export class LoggerService {
   }
 
   public error(options: LoggingOptions & { trace?: unknown }) {
-    if (this.print('error', options.group, options.message)) this.trace(options.trace);
+    this.print('error', options.group, options.message, options.trace);
   }
 
   public warn(options: LoggingOptions) {
@@ -84,15 +92,11 @@ export class LoggerService {
 
   // The requestLogger line
   public request(tier: LogLevel, { method, message, trace }: RequestLine) {
-    if (this.print(tier, method, message)) this.trace(trace); // no stack under a filtered line
+    this.print(tier, method, message, trace);
   }
 
-  private trace(trace?: unknown) {
-    if (trace) console.error(chalk.gray(trace instanceof Error ? trace.stack : trace));
-  }
-
-  private print(tier: LogLevel, kind: string, message: string) {
-    if (!this.isLevelEnabled(tier)) return false;
+  private print(tier: LogLevel, kind: string, message: string, trace?: unknown) {
+    if (!this.isLevelEnabled(tier)) return;
 
     const color = levelColors[tier] ?? ((txt: string) => txt);
     const timestamps = this.options?.timestamps ?? !env.isProduction;
@@ -110,9 +114,12 @@ export class LoggerService {
       kind ? `${chalk.hex('#FFA500')(`${kind}::`)} ${message}` : message,
     );
 
-    (STREAMS[tier] ?? console.log)(output.join(' '));
+    const stack = trace instanceof Error ? trace.stack : trace;
 
-    return true;
+    (STREAMS[tier] ?? console.log)(output.join(' '));
+    if (stack) console.error(chalk.gray(stack));
+
+    this.posthog.send({ tier, kind, message, origin: context?.origin, scope, stack });
   }
 
   private currentTime() {

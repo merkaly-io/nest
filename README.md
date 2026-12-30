@@ -107,6 +107,12 @@ LOG_LEVEL=warn    # só WARN e ERROR
 
 **Saída**: `ERROR` e stacks vão para stderr (`console.error`), `WARN` para `console.warn` (stderr) e o resto para stdout. Cor só com TTY (detectada pelo `chalk`), então os logs do Railway saem sem ANSI; `FORCE_COLOR=1` força a cor e `FORCE_COLOR=0` a desliga.
 
+**PostHog Logs**: com `NODE_ENV=production` e `POSTHOG_LOGS_KEY` (chave do projeto, `phc_...`), cada linha impressa vai também para o PostHog (região US), em lotes e em segundo plano. Sem a chave nada é enviado e o console não muda. O nível mínimo é o mesmo (`LOG_LEVEL`).
+
+- Cada registro leva `service.name` (o `service` do módulo), a severidade, a mensagem e `kind`. Também leva `organization_id` se o SCOPE for um `org_...`, `origin` se for um host (nunca o IP do visitante) e, nos erros, o stack em `exception.stacktrace`.
+- Ao desligar, o `LoggerModule` envia o lote pendente (até 5 s). Precisa de `app.enableShutdownHooks()` e, no Railway, de `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`: o padrão é 0 e o processo morre antes do envio.
+- Um PostHog fora do ar não afeta o app e não deixa aviso no console.
+
 ```ts
 // main.ts
 app.use(requestLogger(app)); // antes do Swagger; opcional { scope: (req) => 'stripe', kind: (req) => req.body?.event }
