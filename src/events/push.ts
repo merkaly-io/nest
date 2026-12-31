@@ -1,8 +1,8 @@
 // Command on merkaly.signals
 export const PUSH_SEND = 'push.send';
 
-// Event of merkaly.signals: the device no longer takes notices, whoever stores the subscription deletes it
-export const PUSH_SUBSCRIPTION_EXPIRED = 'push.subscription.expired';
+// Event of merkaly.signals: the device no longer takes notices, whoever stores it deletes it
+export const PUSH_DEVICE_EXPIRED = 'push.device.expired';
 
 const PUSH_HOSTS = [
   /^fcm\.googleapis\.com$/, // Chrome, Edge on Android
@@ -23,8 +23,8 @@ export function isPushEndpoint(endpoint: unknown): endpoint is string {
 }
 
 // PushSubscription of the browser. Secret: whoever has it can write to the device, never log it
-export interface PushSubscriptionData {
-  id: string; // of its owner, comes back in PushSubscriptionExpired
+export interface PushDeviceData {
+  id: string; // of its owner, comes back in PushDeviceExpired
   endpoint: string; // see isPushEndpoint
   publicKey: string; // base64url, `keys.p256dh` in Web Push
   auth: string; // base64url
@@ -32,7 +32,7 @@ export interface PushSubscriptionData {
 
 // One command per device. The id and organization travel in the envelope
 export interface PushSendData {
-  subscription: PushSubscriptionData;
+  device: PushDeviceData;
   title: string;
   body: string;
   url: string; // path of the app that shows it, opened by the tap
@@ -40,6 +40,6 @@ export interface PushSendData {
 }
 
 // The organization travels in the envelope
-export interface PushSubscriptionExpired {
-  subscription: string; // id of PushSubscriptionData
+export interface PushDeviceExpired {
+  device: string; // id of PushDeviceData
 }
