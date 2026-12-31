@@ -26,7 +26,7 @@ export function isPushEndpoint(endpoint: unknown): endpoint is string {
 export interface PushSubscriptionData {
   id: string; // of its owner, comes back in PushSubscriptionExpired
   endpoint: string; // see isPushEndpoint
-  p256dh: string; // base64url
+  publicKey: string; // base64url, `keys.p256dh` in Web Push
   auth: string; // base64url
 }
 
