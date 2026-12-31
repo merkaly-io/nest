@@ -14,7 +14,7 @@ La documentación técnica (arquitectura, convenciones, setup, runbooks y contra
 ## Regra de versões
 
 - O app **nunca** declara pacotes que `@merkaly-io/nest` já fornece (veja `dependencies` no `package.json`). Eles chegam ao app pelo `shamefully-hoist`.
-- Tudo o que o app importa e **não** está nesse pacote (ex.: `mongoose`, `stripe`, `express`, `@nestjs/mongoose`, `@nestjs/swagger`) é declarado no próprio app. Nunca dependa de um pacote transitivo que não esteja na lista.
+- Tudo o que o app importa e **não** está nesse pacote (ex.: `@mikro-orm/core`, `@mikro-orm/postgresql`, `stripe`) é declarado no próprio app. Nunca dependa de um pacote transitivo que não esteja na lista.
 
 ## Uso em um app
 
@@ -84,7 +84,7 @@ LEVEL, ORIGIN e SCOPE têm largura fixa (`-` quando falta o valor, `…` quando 
 
 ```
              LEVEL   ORIGIN                   SCOPE                  KIND:: MESSAGE
-08:02:05 657 DEBUG   api.merkaly.io           -                      MongoService:: connected
+08:02:05 657 LOG     api.merkaly.io           -                      AppModule:: Reconnected to RMQ (merkaly.api-account)
 08:02:08 410 LOG     admin.merkaly.io         org_6sflVH0jykwUzj8z   OrderSaleRepository:: order created
 08:02:08 410 LOG     admin.merkaly.io         org_6sflVH0jykwUzj8z   POST:: /admin/orders 201 15ms
 08:02:08 423 WARN    203.0.113.7              -                      GET:: /wp-login.php 404 2ms "Cannot GET /wp-login.php"
@@ -198,7 +198,7 @@ Os handlers ficam em controllers. A mesma chave duas vezes na mesma fila derruba
 | --- | --- |
 | Sucesso | `ack`. |
 | `EventRejectedException` (venda inexistente, valor diferente...) | `ack` + `WARN`: reintentar não resolve. |
-| Outro erro (Mongo, rede, provedor fora) | Cópia em `<fila>.retry` (30 s) e `ack` só depois da confirmação do broker; se a cópia falha, `nack` com requeue. Depois de 5 tentativas, `<fila>.dlq`. |
+| Outro erro (banco de dados, rede, provedor fora) | Cópia em `<fila>.retry` (30 s) e `ack` só depois da confirmação do broker; se a cópia falha, `nack` com requeue. Depois de 5 tentativas, `<fila>.dlq`. |
 | Malformado ou `version` maior que a do handler | `<fila>.dlq` direto. |
 | Já processado (com `inbox`) | `ack` sem rodar o handler. |
 | Sem handler para a chave ou `pattern` diferente da routing key | `<fila>.dlq` (nunca `ack` silencioso). |
