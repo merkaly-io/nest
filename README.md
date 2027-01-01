@@ -76,7 +76,7 @@ export class AppModule {}
 
 **Exchange e filas**: cada dono de domínio tem o seu exchange topic `merkaly.<serviço>` e publica nele os seus eventos (declarado no primeiro `emit`, nunca ao conectar); eventos entregues, comandos e invokes vão para o exchange do destino. Um gateway (webhooks) não tem exchange próprio: entrega cada mensagem de provedor no exchange do dono com `deliver`. Cada fila tem um tema e leva o nome do dono das mensagens, não de quem consome: `merkaly.<dono>-<tema>` (`merkaly.payments-charges`, `merkaly.auth-identity`, `merkaly.signals-emails`). Quem consome declara a fila, ligada com chaves exatas (nunca `#`) a um só exchange, o do dono. Um consumidor novo não toca no produtor, mas precisa existir antes: toda publicação usa `mandatory` e falha se nenhuma fila liga a chave. Modelo completo em [events](https://docs.merkaly.io/tecnico/nest/events).
 
-**Health check**: o pacote não registra controllers. O Swagger servido em `/` responde 200 e funciona como health check.
+**Swagger e health check**: `docsOrHealth(app, { name, version })` cuida de `/`. Em desenvolvimento (`NODE_ENV=development` e fora do Railway) serve o Swagger; em qualquer outro caso, também sem ambiente definido, responde 200 com `{ service, status, version }` e o Swagger não existe. Os guards, prefixos e interceptors do app não afetam a rota.
 
 ### Logger e requests
 
@@ -111,7 +111,7 @@ LOG_LEVEL=warn    # só WARN e ERROR
 // main.ts
 app.use(requestLogger(app)); // antes do Swagger; opcional { scope: (req) => 'stripe', kind: (req) => req.body?.event }
 bodyParsers(app, { raw: ['/webhook/stripe'] }); // json + urlencoded com motivo seguro ("Invalid JSON body")
-SwaggerModule.setup('/', app, document);
+docsOrHealth(app, { name, version }); // `/`: Swagger em desenvolvimento, health check no resto
 ```
 
 - `noteRequest(texto, nível?)` soma um resultado ao fim da linha do request (`-> payment.received`, `"discarded"`) em vez de uma linha separada; o nível só sobe (`warn`/`error`). Fora de um request devolve `false`. O `EventsPublisher` usa isso: dentro de um request o `emit` vira `-> <tipo>` na linha do request, fora dele continua com linha própria.
@@ -223,7 +223,7 @@ authorize(@Payload() invoke: MerkalyInvoke<Req>): Promise<Res> { ... }
 
 ### Env
 
-`env.string`, `env.number`, `env.boolean`, `env.list`, `env.required`, `env.isProduction`. Carrega o `.env` (dotenv) no primeiro acesso. Valor obrigatório ausente ou inválido: **erro em produção**, aviso no log fora dela.
+`env.string`, `env.number`, `env.boolean`, `env.list`, `env.required`, `env.isProduction`, `env.isDevelopment`. Carrega o `.env` (dotenv) no primeiro acesso. Valor obrigatório ausente ou inválido: **erro em produção**, aviso no log fora dela.
 
 ### Assinaturas
 
