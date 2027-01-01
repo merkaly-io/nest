@@ -35,8 +35,8 @@ export interface PushSendData {
   device: PushDeviceData;
   title: string;
   body: string;
-  url: string; // page the tap opens, e.g. https://admin.merkaly.io/orders/1042: signals adds the login of the store
-  org: string; // organization of that page, e.g. org_tj24j0trigsjfg8q44tq
+  url: string; // page the tap opens, e.g. https://admin.merkaly.io/orders/1042
+  org?: string; // organization of that page, e.g. org_tj24j0trigsjfg8q44tq: signals adds its login. Without one the page opens as it is
   tag: string; // a notice with the same tag replaces the previous one on the device
 }
 
