@@ -33,6 +33,11 @@ export const env = {
     return isProduction();
   },
 
+  // Only when NODE_ENV says so, and never in Railway (it sets RAILWAY_ENVIRONMENT): unknown counts as deployed
+  get isDevelopment() {
+    return raw('NODE_ENV') === 'development' && !process.env.RAILWAY_ENVIRONMENT;
+  },
+
   string: ((name: string, fallback?: string) => raw(name) ?? fallback) as {
     (name: string, fallback: string): string;
     (name: string, fallback?: string): string | undefined;
