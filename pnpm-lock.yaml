@@ -87,9 +87,6 @@ importers:
       nestjs-console:
         specifier: ^12.0.0
         version: 12.0.0(@nestjs/common@12.7.0(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.0)
-      posthog-node:
-        specifier: ^6.14.1
-        version: 6.14.1(rxjs@7.8.2)
       prettier:
         specifier: ^3.10.1
         version: 3.10.1
@@ -588,12 +585,6 @@ packages:
   '@pkgr/core@0.3.6':
     resolution: {integrity: sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==}
     engines: {node: ^14.18.0 || >=16.0.0}
-
-  '@posthog/core@1.74.9':
-    resolution: {integrity: sha512-MHAstsYhYJDsxaJcllIucMouC4Ral9aixowUVoV8qX8xIQaqAYc/9PXxYNUoudcsonPdr+SVgZEjVixoRfVfzA==}
-
-  '@posthog/types@1.430.2':
-    resolution: {integrity: sha512-lArG9BNKELOS0nf2POs5muxeouUjc8ZkLx/Dy5dVk0dLoL5v8UygaySyGfMdTlw9GsbLRspNVw+0Ctz86rYwCA==}
 
   '@rtsao/scc@1.1.0':
     resolution: {integrity: sha512-zt6OdqaDoOnJ1ZYsCYGt9YmWzDXl4vQdKTyJev62gFhRGKdx7mcT54V9KIjg+d2wi9EXsPvAPKe7i7WjfVWB8g==}
@@ -2098,21 +2089,6 @@ packages:
     resolution: {integrity: sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==}
     engines: {node: '>= 0.4'}
 
-  posthog-node@6.14.1:
-    resolution: {integrity: sha512-9VGCU8dPeWTI8exRPqEdCa5Hn+1PoNgi9enoo2+RJDKIdNWRBJxs+REYIAhOy28WZlIC31U2Cy/+969KMcBRSg==}
-    engines: {node: '>=22.22.0'}
-    peerDependencies:
-      '@opentelemetry/api': ^1.2.0
-      '@react-email/render': ^2.1.0
-      rxjs: ^7.0.0
-    peerDependenciesMeta:
-      '@opentelemetry/api':
-        optional: true
-      '@react-email/render':
-        optional: true
-      rxjs:
-        optional: true
-
   prelude-ls@1.2.1:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
     engines: {node: '>= 0.8.0'}
@@ -3099,12 +3075,6 @@ snapshots:
       typescript: 6.0.3
 
   '@pkgr/core@0.3.6': {}
-
-  '@posthog/core@1.74.9':
-    dependencies:
-      '@posthog/types': 1.430.2
-
-  '@posthog/types@1.430.2': {}
 
   '@rtsao/scc@1.1.0': {}
 
@@ -4827,12 +4797,6 @@ snapshots:
   pluralize@8.0.0: {}
 
   possible-typed-array-names@1.1.0: {}
-
-  posthog-node@6.14.1(rxjs@7.8.2):
-    dependencies:
-      '@posthog/core': 1.74.9
-    optionalDependencies:
-      rxjs: 7.8.2
 
   prelude-ls@1.2.1: {}
 

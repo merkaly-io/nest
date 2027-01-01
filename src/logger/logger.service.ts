@@ -1,8 +1,7 @@
-import { Inject, Injectable, LogLevel, OnApplicationShutdown, Optional } from '@nestjs/common';
+import { Inject, Injectable, LogLevel, Optional } from '@nestjs/common';
 import Chalk from 'chalk';
 import { env } from '../config';
 import { LOGGER_OPTIONS, LoggerModuleOptions, LoggingOptions, RequestLine } from './logger.options';
-import { PostHogLogs } from './posthog';
 import { requestContext } from './request-context';
 
 const chalk = new Chalk.Instance(); // own instance; color only on a TTY or with FORCE_COLOR
@@ -44,26 +43,19 @@ const fit = (value: string | undefined, width: number) => {
 
 // LEVEL ORIGIN SCOPE KIND:: MESSAGE
 @Injectable()
-export class LoggerService implements OnApplicationShutdown {
+export class LoggerService {
   private readonly minimum: number;
-  private readonly posthog: PostHogLogs;
 
   constructor(@Optional() @Inject(LOGGER_OPTIONS) private readonly options?: LoggerModuleOptions) {
     const { level, invalid } = minimumLevel();
 
     this.minimum = LEVELS.indexOf(level);
-    this.posthog = new PostHogLogs(options?.service);
 
     if (invalid)
       this.warn({
         group: 'LoggerService',
         message: `LOG_LEVEL "${invalid}" is not a level, using ${level}`,
       });
-  }
-
-  // Needs app.enableShutdownHooks()
-  public onApplicationShutdown() {
-    return this.posthog.shutdown();
   }
 
   public isLevelEnabled(level: LogLevel) {
@@ -118,8 +110,6 @@ export class LoggerService implements OnApplicationShutdown {
 
     (STREAMS[tier] ?? console.log)(output.join(' '));
     if (stack) console.error(chalk.gray(stack));
-
-    this.posthog.send({ tier, kind, message, origin: context?.origin, scope, stack });
   }
 
   private currentTime() {
