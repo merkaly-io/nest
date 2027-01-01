@@ -64,6 +64,7 @@ abstract class MerkalyServer extends ServerRMQ {
       queue: spec.queue,
       noAck: spec.noAck,
       queueOptions: { durable: true, arguments: spec.arguments },
+      gracefulShutdown: true, // close() stops consuming and waits for the handlers in flight, 10 s at most
     });
     this.setTransportId(spec.transport);
     this.log = spec.logger ?? new LoggerService();
@@ -105,6 +106,8 @@ abstract class MerkalyServer extends ServerRMQ {
 
   // Replaces Nest's setup: several source exchanges and exact keys only (no wildcards option)
   public override async setupChannel(channel: Channel, callback: () => void) {
+    if (this.isClosing) return; // a reconnection while closing must not consume again
+
     const bindings = this.bindings();
     const exchanges = [...new Set(bindings.map(({ exchange }) => exchange))];
 
@@ -123,7 +126,9 @@ abstract class MerkalyServer extends ServerRMQ {
     }
 
     await channel.prefetch(this.prefetch, false);
-    await channel.consume(
+    if (this.isClosing) return; // close() started during the setup
+
+    const { consumerTag } = await channel.consume(
       this.queue,
       (message) => {
         this.handleMessage(message as ConsumeMessage, channel).catch((error: unknown) =>
@@ -132,6 +137,7 @@ abstract class MerkalyServer extends ServerRMQ {
       },
       { noAck: this.noAck },
     );
+    this.consumer = { channel, consumerTag }; // what close() cancels: without it Nest skips the graceful shutdown
 
     this.log.log({
       group: 'RABBIT',
